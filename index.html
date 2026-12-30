@@ -363,8 +363,8 @@ a.card{text-decoration:none;color:inherit;display:flex;flex-direction:column}
     <div class="lbl">Periodo</div>
     <div class="seg" id="range"></div>
     <div class="dates" id="dates" hidden style="margin-top:10px">
-      <label>Desde <input type="date" id="d1" min="2026-11-01" max="2026-12-31"></label>
-      <label>Hasta <input type="date" id="d2" min="2026-11-01" max="2026-12-31"></label>
+      <label>Desde <input type="date" id="d1"></label>
+      <label>Hasta <input type="date" id="d2"></label>
     </div>
     <div class="lbl">Fuente</div>
     <div class="seg" id="zones"></div>
@@ -651,12 +651,12 @@ window.claude={use:function(){return Promise.resolve({collection:col})}}})();
   function addrObj(v){for(var i=0;i<ADDR.length;i++){if(ADDR[i][0].test(v||'')) return {a:ADDR[i][1],s:ADDR[i][2]}} return null}
   function addrOf(e){var o=addrObj(e.v);if(o) return o;return e.ad?{a:e.ad,s:'c'}:null}
   function addr(v){var o=addrObj(v);return o?o.a:''}
-  var RANGES=[['semana','Semana'],['2sem','2 sem.'],['mes','Mes'],['temp','Temporada (nov–dic)'],['custom','Elegir fechas']];
+  var RANGES=[['semana','Semana'],['2sem','2 sem.'],['mes','Mes'],['temp','3 meses'],['custom','Elegir fechas']];
   var LOOKS=[['azulejo','Azulejo','linear-gradient(90deg,#0b3a82,#2b7bdc)'],['papel','Papel','linear-gradient(90deg,#5e1a10,#b4452f)'],['vivo','Vivo','linear-gradient(90deg,#3c0f7a,#e8590c)'],['noche','Noche','linear-gradient(90deg,#0b1320,#8db7f5)']];
   var look='azulejo';try{look=localStorage.getItem('qh-look')||'azulejo'}catch(e){}
   function applyLook(){if(look==='azulejo')document.documentElement.removeAttribute('data-look');else document.documentElement.setAttribute('data-look',look)}
   applyLook();
-  var st={free:false,lim:60,fopen:false,stack:[{k:'home',l:'Inicio'}],r:'semana',of:false,q:'',marks:{},anchor:null,month:[2026,10],day:null,from:null,to:null,sendOpen:false,sendMarks:false,rcpt:{m:true,r:true},hv:'dia',hday:null,hc:null};
+  var st={free:false,lim:60,fopen:false,stack:[{k:'home',l:'Inicio'}],r:'semana',of:false,q:'',marks:{},anchor:null,month:[0,0],day:null,from:null,to:null,sendOpen:false,sendMarks:false,rcpt:{m:true,r:true},hv:'dia',hday:null,hc:null};
   try{var m=localStorage.getItem('qh-marks'); if(m) st.marks=JSON.parse(m)||{};}catch(e){}
   function saveMarks(){try{localStorage.setItem('qh-marks',JSON.stringify(st.marks))}catch(e){}}
   // ---- marcas compartidas (db) con respaldo en localStorage ----
@@ -699,8 +699,14 @@ window.claude={use:function(){return Promise.resolve({collection:col})}}})();
   function iso(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
   function addDays(d,n){var x=new Date(d.getTime());x.setDate(x.getDate()+n);return x}
   function mondayOf(d){var x=new Date(d.getFullYear(),d.getMonth(),d.getDate());return addDays(x,-((x.getDay()+6)%7))}
-  var today=new Date(); if(today<new Date(2026,10,1)||today>new Date(2026,11,31)) today=new Date(2026,10,2);
-  st.hday=iso(today); st.anchor=today; st.from=iso(today); st.to=iso(addDays(today,13));
+  // ventana de la agenda: de hoy a hoy + 3 meses, calculada al abrir (sin fechas fijas)
+  var today,WIN;
+  function setToday(){var n=new Date();today=new Date(n.getFullYear(),n.getMonth(),n.getDate());var z=new Date(today.getFullYear(),today.getMonth()+3,today.getDate());if(z.getDate()!==today.getDate())z=new Date(today.getFullYear(),today.getMonth()+4,0);WIN={lo:today,hi:z,a:iso(today),z:iso(z)}}
+  function inWin(a,b){return (b||a)>=WIN.a&&a<=WIN.z}
+  function ym(d){return d.getFullYear()*12+d.getMonth()}
+  setToday();
+  document.addEventListener('visibilitychange',function(){if(document.hidden||iso(new Date())===WIN.a)return;var old=WIN.a;setToday();if(st.hday===old||st.hday<WIN.a){st.hday=WIN.a;st.month=[today.getFullYear(),today.getMonth()]}render()});
+  st.hday=iso(today); st.month=[today.getFullYear(),today.getMonth()]; st.anchor=today; st.from=iso(today); st.to=iso(addDays(today,13));
   function norm(s){return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')}
   var SR=EV.map(function(e){return norm(e.t+' '+e.v+' '+e.c)});
   function mergeExtra(){
@@ -721,11 +727,11 @@ window.claude={use:function(){return Promise.resolve({collection:col})}}})();
     if(v==='semana'){var m=mondayOf(d);return [m,addDays(m,6)]}
     if(v==='2sem'){var m2=mondayOf(d);return [m2,addDays(m2,13)]}
     if(v==='mes') return [new Date(st.month[0],st.month[1],1),new Date(st.month[0],st.month[1]+1,0)];
-    return [new Date(2026,10,1),new Date(2026,11,31)];
+    return [WIN.lo,WIN.hi];
   }
   function bounds(){return hRange()}
   function label(b){
-    if(st.hv==='todo') return 'Temporada: noviembre y diciembre 2026';
+    if(st.hv==='todo') return 'Próximos 3 meses: '+b[0].getDate()+' '+MESES[b[0].getMonth()].slice(0,3)+' – '+b[1].getDate()+' '+MESES[b[1].getMonth()].slice(0,3);
     if(st.hv==='mes') return MESES[st.month[1]]+' '+st.month[0];
     var a=b[0],z=b[1]; if(st.hv==='dia') return relDay(a)+DIAS[a.getDay()]+' '+a.getDate()+' de '+MESES[a.getMonth()];
     return a.getDate()+' '+MESES[a.getMonth()]+' – '+z.getDate()+' '+MESES[z.getMonth()];
@@ -733,6 +739,7 @@ window.claude={use:function(){return Promise.resolve({collection:col})}}})();
   function isFree(e){return /gratis|gratuit|entrada libre/i.test(e.p||'')}
   function base(){ // eventos que pasan búsqueda y fuente
     var o=[];EV.forEach(function(e,i){
+      if(!inWin(e.d)) return;
       if(st.of&&e.s!=='oficial') return;
       if(st.free&&!isFree(e)) return;
       if(st.q){var w=norm(st.q).split(/\s+/).filter(Boolean);for(var j=0;j<w.length;j++){if(SR[i].indexOf(w[j])<0) return}}
@@ -818,7 +825,7 @@ window.claude={use:function(){return Promise.resolve({collection:col})}}})();
   var MES3=function(s){var d=pd(s);return d.getDate()+' '+MESES[d.getMonth()].slice(0,3)};
   function cid(c){return 'c|'+String(c.t).slice(0,40)}
   function ensureCat(c0){if(c0&&!CATVAR[c0]){var n=CATS.length;var v=CATBASE[c0]||('--c-y'+n);if(!CATBASE[c0])document.documentElement.style.setProperty(v,'hsl('+((n*137)%360)+' 62% 42%)');CATS.push([c0,v]);CATVAR[c0]=v}}
-  function cartList(){CART.forEach(function(c1){ensureCat(c1.c)});var b=bounds(),lo=iso(b[0]),hi=iso(b[1]);return CART.filter(function(c){if(st.of&&c.s!=='oficial')return false;if(st.free&&!isFree(c))return false;if(st.q){var w=norm(st.q).split(/\s+/).filter(Boolean),s=norm(c.t+' '+c.v+' '+c.c);for(var j=0;j<w.length;j++){if(s.indexOf(w[j])<0)return false}return true}if(!c.a)return true;return (c.b||c.a)>=lo})}
+  function cartList(){CART.forEach(function(c1){ensureCat(c1.c)});var b=bounds(),lo=iso(b[0]),hi=iso(b[1]);return CART.filter(function(c){if(c.a&&!inWin(c.a,c.b))return false;if(st.of&&c.s!=='oficial')return false;if(st.free&&!isFree(c))return false;if(st.q){var w=norm(st.q).split(/\s+/).filter(Boolean),s=norm(c.t+' '+c.v+' '+c.c);for(var j=0;j<w.length;j++){if(s.indexOf(w[j])<0)return false}return true}if(!c.a)return true;return (c.b||c.a)>=lo})}
   function cartHtml(c){
     var id=cid(c),mk=!!st.marks[id],cv=CATVAR[c.c]||'--c-otros',ao=c.ad?{a:c.ad}:addrObj(c.v);
     return '<article class="mini cart" style="--cc:var('+cv+')"><div class="mt"><span class="tag agg">en cartel</span><div class="hh">'+(c.a?esc(MES3(c.a))+' → '+esc(MES3(c.b||c.a)):'fechas en el enlace')+'</div></div>'+
@@ -831,7 +838,7 @@ window.claude={use:function(){return Promise.resolve({collection:col})}}})();
     var l=hBase(),y=st.month[0],m=st.month[1],start=mondayOf(new Date(y,m,1)),by={};
     l.forEach(function(e){(by[e.d]=by[e.d]||[]).push(e)});
     var r=hRange(),lo=iso(r[0]),hi=iso(r[1]),ti=iso(today),range=(st.hv==='semana'||st.hv==='2sem');
-    var h='<section class="calcard" id="hcal"><div class="nav"><button data-mn="-1" aria-label="Mes anterior"'+(m<=10?' disabled':'')+'>‹</button><h2>'+MESES[m]+' '+y+'</h2><button data-mn="1" aria-label="Mes siguiente"'+(m>=11?' disabled':'')+'>›</button></div><div class="cal">';
+    var h='<section class="calcard" id="hcal"><div class="nav"><button data-mn="-1" aria-label="Mes anterior"'+(y*12+m<=ym(WIN.lo)?' disabled':'')+'>‹</button><h2>'+MESES[m]+' '+y+'</h2><button data-mn="1" aria-label="Mes siguiente"'+(y*12+m>=ym(WIN.hi)?' disabled':'')+'>›</button></div><div class="cal">';
     ['L','M','X','J','V','S','D'].forEach(function(x,i){h+='<div class="w'+(i>4?' we':'')+'">'+x+'</div>'});
     for(var i=0;i<42;i++){
       var d=addDays(start,i),k=iso(d),ev=by[k]||[],n=ev.length,out=d.getMonth()!==m;
@@ -1002,7 +1009,7 @@ window.claude={use:function(){return Promise.resolve({collection:col})}}})();
     return 'Otros'}
   function viewSalas(){
     var qs=norm(st.qs||''),mq=function(t){return !qs||norm(t).indexOf(qs)>=0},ft=st.ft||'';
-    var vs0=venuesOf(EV),have={};vs0.forEach(function(v){have[norm(v.name)]=1});var vs=vs0.filter(function(v){return v.name!=='(sin sala)'&&mq(v.name+' '+v.zone)});
+    var vs0=venuesOf(EV.filter(function(e){return inWin(e.d)})),have={};vs0.forEach(function(v){have[norm(v.name)]=1});var vs=vs0.filter(function(v){return v.name!=='(sin sala)'&&mq(v.name+' '+v.zone)});
     var items=[];
     vs.forEach(function(v){var cc={};v.list.forEach(function(e){cc[e.c]=(cc[e.c]||0)+1});var cs=Object.keys(cc).sort(function(a,b){return cc[b]-cc[a]});var nv=norm(v.name),nt=(/teatro/.test(nv)&&!/flamenco/.test(nv))?'Teatro':(/tablao/.test(nv)?'Flamenco':'');if(nt&&cs.indexOf(nt)<0)cs.push(nt);if(!cs.length)cs=['Otros'];cs.forEach(function(c){items.push({c:c,v:v,n:cc[c]||0})})});
     SALAS_X.filter(function(s){return mq(s.n+' '+s.loc)}).filter(function(s){return s.k?!vs0.some(function(v){return new RegExp(s.k).test(norm(v.name))}):!have[norm(s.n)]}).forEach(function(s){items.push({c:tipoX(s),x:s})});
@@ -1025,8 +1032,8 @@ window.claude={use:function(){return Promise.resolve({collection:col})}}})();
     return '<h2 class="sec">Marcados</h2><p class="sum">'+plural(ev.length+cm.length,'plan','planes')+'</p>'+(cm.length?'<div class="hrow">'+cm.map(cartHtml).join('')+'</div>':'')+groupDays(ev);
   }
   function outsideBox(){
-    var q=st.q.trim(),b=bounds(),ms='noviembre diciembre',
-      g='https://www.google.com/search?q='+encodeURIComponent(q+' Sevilla '+ms+' 2026'),
+    var q=st.q.trim(),b=bounds(),nm=new Date(today.getFullYear(),today.getMonth()+1,1),ms=MESES[today.getMonth()]+(nm.getMonth()?'':' '+today.getFullYear())+' '+MESES[nm.getMonth()]+' '+nm.getFullYear(),
+      g='https://www.google.com/search?q='+encodeURIComponent(q+' Sevilla '+ms),
       f='https://feverup.com/es/sevilla/search?q='+encodeURIComponent(q),
       mine=PED.filter(function(p){return p&&p.q&&norm(p.q)===norm(q)})[0];
     return '<section class="outside"><h3>¿No sale lo que buscas? Busca fuera de nuestras fuentes</h3>'+
@@ -1037,7 +1044,7 @@ window.claude={use:function(){return Promise.resolve({collection:col})}}})();
   }
   function viewSearch(){
     var l=base();
-    var h='<h2 class="sec">Resultados para «'+esc(st.q)+'»</h2><p class="sum">'+plural(l.length,'plan','planes')+' en toda la temporada</p>';
+    var h='<h2 class="sec">Resultados para «'+esc(st.q)+'»</h2><p class="sum">'+plural(l.length,'plan','planes')+' en los próximos 3 meses</p>';
     var cl=cartList();
     if(cl.length) h+=cartSec();
     return h+(groupDays(l)||(cl.length?'':'<div class="empty">Sin resultados en nuestras fuentes.</div>'))+outsideBox();
@@ -1056,7 +1063,7 @@ window.claude={use:function(){return Promise.resolve({collection:col})}}})();
       case 'zone': return viewZone(c.a);
       case 'catall': return listView(c.a+' · todos los planes',periodList().filter(function(e){return e.c===c.a}));
       case 'zoneall': return listView(c.a+' · todos los planes',periodList().filter(function(e){return e.z===c.a}));
-      case 'venue': return listView(c.a,(c.all?EV:periodList()).filter(function(e){return vkey(e.v)===c.a&&(!c.cat||e.c===c.cat)}),{venue:c.a,noPeriod:!!c.all,all:!!c.all});
+      case 'venue': return listView(c.a,(c.all?EV.filter(function(e){return inWin(e.d)}):periodList()).filter(function(e){return vkey(e.v)===c.a&&(!c.cat||e.c===c.cat)}),{venue:c.a,noPeriod:!!c.all,all:!!c.all});
       case 'period': return listView(label(bounds()),periodList(),{noPeriod:true});
       case 'quick': var q=quickList(c.a); return listView(q.title,q.list,{noPeriod:true});
       case 'tag': return listView('Etiqueta: '+c.a,periodList().filter(function(e){return e.tg.indexOf(c.a)>=0}));
@@ -1111,11 +1118,11 @@ window.claude={use:function(){return Promise.resolve({collection:col})}}})();
   var lastKey='';
   function render(){
     var key=JSON.stringify(st.stack)+'|'+st.q+'|'+st.hv+st.hday+st.month.join('-')+(st.hc||'')+'|'+st.of+'|'+st.sendMarks;if(key!==lastKey){st.lim=60;lastKey=key}
-    document.getElementById('sub').textContent=EV.length+' planes · nov–dic 2026 · Sevilla y alrededores'+(shared?' · marcas compartidas ✓':'')+freshTxt();
+    document.getElementById('sub').textContent=EV.filter(function(e){return inWin(e.d)}).length+' planes · próximos 3 meses · Sevilla y alrededores'+(shared?' · marcas compartidas ✓':'')+freshTxt();
     document.getElementById('back').hidden=!(st.q||st.sendOpen||st.stack.length>1);
-    var b=bounds(),sub={semana:'7 días desde hoy','2sem':'14 días desde hoy',mes:MESES[st.month[1]],temp:'nov y dic 2026',custom:'tú eliges'};
+    var b=bounds(),sub={semana:'7 días desde hoy','2sem':'14 días desde hoy',mes:MESES[st.month[1]],temp:'3 meses desde hoy',custom:'tú eliges'};
     document.getElementById('range').className='tiles';
-    document.getElementById('range').innerHTML=RANGES.map(function(r){return '<button class="tile" data-r="'+r[0]+'" aria-pressed="'+(st.r===r[0])+'"><b>'+r[1].replace(' (nov–dic)','')+'</b><small>'+sub[r[0]]+'</small></button>'}).join('');
+    document.getElementById('range').innerHTML=RANGES.map(function(r){return '<button class="tile" data-r="'+r[0]+'" aria-pressed="'+(st.r===r[0])+'"><b>'+r[1]+'</b><small>'+sub[r[0]]+'</small></button>'}).join('');
     
     
     var nv=false;
@@ -1125,7 +1132,7 @@ window.claude={use:function(){return Promise.resolve({collection:col})}}})();
     document.getElementById('looks').className='tiles';
     document.getElementById('looks').innerHTML=LOOKS.map(function(l){return '<button class="tile look" data-look="'+l[0]+'" aria-pressed="'+(look===l[0])+'"><i style="background:'+l[2]+'"></i><b>'+l[1]+'</b></button>'}).join('');
     var tdy=new Date(today.getFullYear(),today.getMonth(),today.getDate());
-    var wk=quickList('finde'),TC=[['Hoy',tdy,tdy],['Mañana',addDays(tdy,1),addDays(tdy,1)],['Este finde',null,null],['7 días',tdy,addDays(tdy,6)],['Noviembre',new Date(2026,10,1),new Date(2026,10,30)],['Diciembre',new Date(2026,11,1),new Date(2026,11,31)],['Todo',new Date(2026,10,1),new Date(2026,11,31)]];
+    var wk=quickList('finde'),TC=[['Hoy',tdy,tdy],['Mañana',addDays(tdy,1),addDays(tdy,1)],['Este finde',null,null],['7 días',tdy,addDays(tdy,6)],['Todo',WIN.lo,WIN.hi]];
     var sat=(function(){var dow=tdy.getDay();return addDays(tdy,dow===0?6:(6-dow))})();
     TC[2][1]=sat;TC[2][2]=addDays(sat,1);
     var bb=bounds(),bi=iso(bb[0])+'|'+iso(bb[1]);
@@ -1138,7 +1145,7 @@ window.claude={use:function(){return Promise.resolve({collection:col})}}})();
     (function(){var nc=document.getElementById('navchips'),fb=document.getElementById('fbar');if(!fb){fb=document.createElement('div');fb.id='fbar';nc.parentNode.insertBefore(fb,nc)}
       var f=[];if(st.free)f.push('<button class="fclr" data-fclr="free">Solo gratis ✕</button>');if(st.of)f.push('<button class="fclr" data-fclr="of">Solo oficial ✕</button>');
       fb.innerHTML=f.length?'<span>Filtros activos (ocultan eventos):</span> '+f.join(' '):''})();
-    document.getElementById('plabel').textContent=st.hv==='todo'?'Nov–dic':st.hv==='mes'?MESES[st.month[1]]:st.hv==='dia'?(b[0].getDate()+' '+M3(b[0])):(b[0].getMonth()===b[1].getMonth()?b[0].getDate()+'–'+b[1].getDate()+' '+M3(b[1]):b[0].getDate()+' '+M3(b[0])+' – '+b[1].getDate()+' '+M3(b[1]));
+    document.getElementById('plabel').textContent=st.hv==='todo'?'3 meses':st.hv==='mes'?MESES[st.month[1]]:st.hv==='dia'?(b[0].getDate()+' '+M3(b[0])):(b[0].getMonth()===b[1].getMonth()?b[0].getDate()+'–'+b[1].getDate()+' '+M3(b[1]):b[0].getDate()+' '+M3(b[0])+' – '+b[1].getDate()+' '+M3(b[1]));
     document.getElementById('fpanel').hidden=!st.fopen;
     var tk=st.sendOpen?'send':(cc.k==='cal'?'cal':(cc.k==='marks'?'marks':(cc.k==='salas'?'salas':(st.stack.length===1?'home':''))));
     document.querySelectorAll('.tabbar button').forEach(function(x){x.setAttribute('aria-pressed',x.dataset.tab===tk)});
@@ -1201,9 +1208,9 @@ window.claude={use:function(){return Promise.resolve({collection:col})}}})();
       if(st.hv==='dia')d3=addDays(d3,n3);else if(st.hv==='semana')d3=addDays(d3,7*n3);else if(st.hv==='2sem')d3=addDays(d3,14*n3);
       else if(st.hv==='mes'){var mm=st.month[1]+n3,yy=st.month[0];if(mm<0){mm=11;yy--}if(mm>11){mm=0;yy++}st.month=[yy,mm];d3=new Date(yy,mm,1)}
       else return;
-      var lo=new Date(2026,10,1),hi=new Date(2026,11,31);if(d3<lo)d3=lo;if(d3>hi)d3=hi;
+      var lo=WIN.lo,hi=WIN.hi;if(d3<lo)d3=lo;if(d3>hi)d3=hi;
       st.hday=iso(d3);st.month=[d3.getFullYear(),d3.getMonth()];render();return}
-    if(t.dataset.mn){var n2=+t.dataset.mn,m2=st.month[1]+n2,y2=st.month[0];if(m2<0){m2=11;y2--}if(m2>11){m2=0;y2++}if(y2===2026&&m2>=10&&m2<=11)st.month=[y2,m2];st.day=null;render();return}
+    if(t.dataset.mn){var n2=+t.dataset.mn,m2=st.month[1]+n2,y2=st.month[0];if(m2<0){m2=11;y2--}if(m2>11){m2=0;y2++}if(y2*12+m2>=ym(WIN.lo)&&y2*12+m2<=ym(WIN.hi))st.month=[y2,m2];st.day=null;render();return}
     if(t.dataset.day){if(st.stack.length===1&&!st.q){st.hday=t.dataset.day;st.hv='dia';var dq=pd(st.hday);st.month=[dq.getFullYear(),dq.getMonth()];render();var ag=document.getElementById('hagenda');if(ag)ag.scrollIntoView({behavior:'smooth',block:'start'});return}st.day=t.dataset.day;render();return}
     if(t.classList.contains('star')){toggleMark(t.dataset.id)}
   });
